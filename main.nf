@@ -31,12 +31,17 @@ include { FINDMOTIFSGENOME   } from './modules/homer_findmotifsgenome'
 
 workflow {
 
-    // Input from subsampled_samplesheet (columns: name,path)
+    /*
+     * Input from samplesheet (columns: name,path)
+     * Produces: read_ch → (sample_id, fastq)
+     */
     Channel
         .fromPath(params.samplesheet)
         .splitCsv(header: true)
-        .map { row -> tuple(row.name, file(row.path)) }   // (sample_id, fastq)
+        .map { row -> tuple(row.name, file(row.path)) }
         .set { read_ch }
+
+    // -------- Week 1: QC, trim, align, sort/index, flagstat, bigWigs --------
 
     // FastQC on raw reads
     raw_fastqc_ch = FASTQC(read_ch)
@@ -44,7 +49,7 @@ workflow {
     // Trimming (single-end) → trimmed fastq + trim log
     (trimmed_ch, trimlog_ch) = TRIM(read_ch)
 
-    // Bowtie2 index from reference genome fasta
+    // Bowtie2 index from reference genome fasta (params.genome)
     genome_fa_ch = Channel.value( file(params.genome) )
     bt2_index_ch  = BOWTIE2_BUILD(genome_fa_ch)
 
@@ -61,7 +66,8 @@ workflow {
     // bigWig coverage tracks
     bigwig_ch = BAMCOVERAGE(indexed_bam_ch)
 
-    // Week 2: bigWig correlation
+    // -------- Week 2: bigWig correlation --------
+
     bw_list_ch = bigwig_ch
         .map { sample_id, bw -> bw }
         .collect()
@@ -69,17 +75,17 @@ workflow {
     matrix_ch = MULTIBWSUMMARY(bw_list_ch)
     correlation_plot_ch = PLOTCORRELATION(matrix_ch)
 
-    // Week 2: HOMER tag directories and peak calling
+    // -------- Week 2: HOMER tag directories and peak calling --------
 
-    // tag directories per sample from sorted BAMs
-    tagdir_ch = TAGDIR(sorted_bam_ch)   // (sample_id, tags_dir)
+    // Tag directories per sample from sorted BAMs → (sample_id, tags_dir)
+    tagdir_ch = TAGDIR(sorted_bam_ch)
 
     // IP tagdirs: (rep, ip_tags)
     ip_tagdir_ch = tagdir_ch
         .filter { sample_id, tags_dir -> sample_id.startsWith('IP_') }
         .map { sample_id, tags_dir ->
             def m   = (sample_id =~ /(rep[0-9]+)/)
-            def rep = m ? m[0][1] : sample_id   // "rep1" or "rep2"
+            def rep = m ? m[0][1] : sample_id       // "rep1" / "rep2"
             tuple(rep, tags_dir)
         }
 
@@ -112,7 +118,7 @@ workflow {
     // Annotate filtered peaks
     annotated_peaks_ch = ANNOTATE(repr_peaks_filtered_ch)
 
-    // Week 3: gene-body signal profile for IP samples only
+    // -------- Week 3: gene-body signal profile for IP samples only --------
 
     ip_bigwig_ch = bigwig_ch.filter { sample_id, bw ->
         sample_id.startsWith('IP_')
@@ -127,11 +133,12 @@ workflow {
     gene_matrix_ch = COMPUTEMATRIX(ip_bw_list_ch, genes_bed_ch)
     gene_profile_plot_ch = PLOTPROFILE(gene_matrix_ch)
 
-    // Week 3: motif enrichment on reproducible filtered peaks
+    // -------- Week 3: motif enrichment on reproducible filtered peaks --------
+
     motifs_ch = FINDMOTIFSGENOME(repr_peaks_filtered_ch)
 
-    // ---- MultiQC must run AFTER QC is produced ----
-    // use flagstat output as synchronization point
+    // -------- MultiQC: run after QC outputs exist --------
+
     flagstat_list_ch = flagstat_ch
         .map { sample_id, flagstat_file -> flagstat_file }
         .collect()

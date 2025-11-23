@@ -1,9 +1,22 @@
 #!/usr/bin/env nextflow
+nextflow.enable.dsl=2
 
 process SAMTOOLS_IDX {
+    tag "$sample_id"
+    label 'process_low'
+    container 'ghcr.io/bf528/samtools:latest'
+    publishDir "${params.outdir}/bam", mode: 'copy'
 
-    stub:
+    input:
+        // from SAMTOOLS_SORT: (sample_id, bam)
+        tuple val(sample_id), path(bam)
+
+    output:
+        // pass along BOTH the bam and its index
+        tuple val(sample_id), path(bam), path("${bam}.bai")
+
+    script:
     """
-    touch ${sample_id}.stub.sorted.bam.bai
+    samtools index ${bam}
     """
 }

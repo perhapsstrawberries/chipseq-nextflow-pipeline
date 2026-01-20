@@ -1,5 +1,5 @@
 Mini README (Wendy Bui)
-This folder contains all deliverables required for BF528 Project 3.
+
 
 1. Final Report (Primary Deliverable)
 project3_chipseq_report.ipynb
@@ -40,7 +40,7 @@ NEAT1.png
 data/ – fastq files (INPUT + IP replicates)
 refs/ – genome FASTA, GTF, blacklist BED, genes BED (provided in course materials)
 
-# Project 3 Nextflow Template
+# Nextflow Template
 
 For this project, remember to keep in a few things:
 
